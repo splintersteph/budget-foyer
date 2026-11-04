@@ -71,6 +71,24 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .tabs button{border:none;background:none;border-radius:0;padding:10px 16px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
 .tabs button:hover{color:var(--ink)}
+.filters{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.filters>div{min-width:150px}
+.grid2r{display:grid;grid-template-columns:1fr 1.3fr;gap:16px;margin-bottom:16px}
+.rub{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:7px 8px;border-radius:8px;cursor:pointer;align-items:center}
+.rub:hover{background:var(--bg)}
+.rub.sel{background:var(--accent-soft)}
+.rub .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.rub .bar i{display:block;height:100%;border-radius:3px}
+.rub .amt{font-variant-numeric:tabular-nums;font-weight:600}
+.rub .amt small{font-weight:400;color:var(--muted);margin-left:6px}
+.merch{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.merch span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:.82rem;cursor:pointer}
+.merch span b{font-weight:600;margin-left:4px;font-variant-numeric:tabular-nums}
+table.tx td{font-size:.9rem}
+table.tx select{padding:3px 6px;font-size:.82rem;max-width:190px}
+td.pos{color:var(--accent)}
+@media (max-width:820px){.grid2r{grid-template-columns:1fr}table.tx select{max-width:120px}}
+
 .virtual td{color:var(--muted)}
 .tl{list-style:none;margin:0;padding:0}
 .tl li{display:grid;grid-template-columns:56px 1fr auto auto;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
@@ -99,17 +117,51 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
       <button class="primary" id="addBtn">+ Ajouter une dépense</button>
       <button id="importBtn">Importer</button>
       <button id="exportBtn">Exporter</button>
-      <input type="file" id="fileInput" accept="application/json,.json" hidden>
+      <input type="file" id="fileInput" accept=".json,.csv,application/json,text/csv" multiple hidden>
     </div>
   </header>
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="joint">Compte joint</button>
     <button role="tab" data-tab="perso" id="tabPerso">Mes dépenses</button>
+    <button role="tab" data-tab="reel">Dépenses réelles</button>
   </nav>
 
   <div class="banner" id="privacy">🔒 Les montants sont enregistrés uniquement dans ce navigateur. Rien n'est envoyé en ligne. Utilisez « Exporter » pour sauvegarder un fichier ou le partager.</div>
 
+  <section id="reelView" hidden>
+    <div class="filters">
+      <div><label for="rAcct">Compte</label><select id="rAcct"><option value="all">Les deux comptes</option><option value="joint">Compte joint</option><option value="perso">Compte perso</option></select></div>
+      <div><label for="rFrom">Du mois</label><select id="rFrom"></select></div>
+      <div><label for="rTo">au mois</label><select id="rTo"></select></div>
+    </div>
+    <div class="kpis">
+      <div class="card kpi"><div class="label">Total dépensé</div><div class="val" id="rTotal">–</div><div class="hint" id="rPeriod">–</div></div>
+      <div class="card kpi"><div class="label">Moyenne par mois</div><div class="val" id="rAvg">–</div><div class="hint">sur la période</div></div>
+      <div class="card kpi"><div class="label">Opérations</div><div class="val" id="rCount">–</div><div class="hint">hors virements internes</div></div>
+      <div class="card kpi"><div class="label">1ʳᵉ rubrique</div><div class="val" id="rTop" style="font-size:1.25rem">–</div><div class="hint" id="rTopHint">–</div></div>
+    </div>
+    <div class="grid2r">
+      <div class="card"><h2>Par rubrique</h2><p class="tag" style="margin:-8px 0 10px">Cliquez une rubrique pour voir le détail.</p><div id="rRub"></div></div>
+      <div class="card"><h2>Mois par mois</h2><div class="chartbox" style="height:340px"><canvas id="rBars"></canvas></div></div>
+    </div>
+    <div class="card section">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <h2 style="margin:0" id="rDetTitle">Toutes les opérations</h2>
+        <div style="display:flex;gap:8px;align-items:center"><input id="rSearch" placeholder="Rechercher (ex. Decathlon)" style="width:220px"><button id="rClear" hidden>× Toutes rubriques</button></div>
+      </div>
+      <div id="rMerch" class="merch"></div>
+      <table class="tx">
+        <thead><tr><th>Date</th><th>Libellé</th><th class="hide-sm">Compte</th><th>Rubrique</th><th class="num">Montant</th></tr></thead>
+        <tbody id="rRows"></tbody>
+      </table>
+      <div id="rMore" style="text-align:center;margin-top:12px"></div>
+    </div>
+    <p class="note">Importez vos relevés Boursorama (export CSV) avec le bouton « Importer » : plusieurs fichiers et plusieurs comptes à la fois, les doublons sont ignorés. Les virements entre vos comptes et vers le compte joint, et les salaires, sont exclus pour ne rien compter deux fois. Changez la rubrique d'une opération pour la reclasser (et tout le même commerçant si vous le souhaitez).</p>
+    <div class="empty card" id="rEmpty" hidden>Aucune opération importée.<br>Cliquez sur « Importer » et choisissez un ou plusieurs exports CSV de vos comptes.</div>
+  </section>
+
+  <div id="budgetView">
   <div class="kpis">
     <div class="card kpi"><div class="label">Moyenne mensuelle</div><div class="val" id="kMonth">–</div><div class="hint">lissée sur 12 mois</div></div>
     <div class="card kpi"><div class="label">Total annuel</div><div class="val" id="kYear">–</div><div class="hint" id="kCount">–</div></div>
@@ -149,6 +201,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   </div>
 
   <p class="note">Fréquences : « Mensuel » = 12 prélèvements ; « Année scolaire » = de septembre à juin (10 mois) ; « Trimestriel » et « Annuel » partent du mois de début indiqué. Le mois et l'année de début permettent de faire commencer une dépense en cours de route ; le nombre de prélèvements sert pour les crédits et paiements en plusieurs fois.</p>
+  </div>
 </div>
 
 <dialog id="dlg">
@@ -188,7 +241,7 @@ const eur=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR',maximumFr
 const eur0=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0});
 
 let state=load();
-function blank(){return {version:1,year:new Date().getFullYear()+(new Date().getMonth()>=9?1:0),expenses:[],contrib:{nameA:'',a:0,nameB:'',b:0}}}
+function blank(){return {version:1,year:new Date().getFullYear()+(new Date().getMonth()>=9?1:0),expenses:[],contrib:{nameA:'',a:0,nameB:'',b:0},tx:[],rules:{}}}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.expenses))return Object.assign(blank(),s)}catch(e){}return blank()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 
@@ -242,6 +295,11 @@ function render(){
   document.getElementById('tabPerso').textContent=state.contrib.nameA?'Dépenses de '+state.contrib.nameA:'Mes dépenses';
   document.getElementById('subTxt').textContent=perso?'Dépenses personnelles de '+who:'Dépenses du compte joint';
   document.getElementById('contribCard').hidden=perso;
+  const reel=state.tab==='reel';
+  document.getElementById('reelView').hidden=!reel;document.getElementById('budgetView').hidden=reel;
+  document.getElementById('addBtn').hidden=reel;
+  document.getElementById('year').parentElement.style.visibility=reel?'hidden':'';
+  if(reel){renderReel();return;}
   const ys=document.getElementById('year');
   if(!ys.options.length){const y0=new Date().getFullYear();for(let y=y0-1;y<=y0+2;y++)ys.add(new Option(y,y));}
   ys.value=state.year;
@@ -369,13 +427,186 @@ document.getElementById('exportBtn').onclick=()=>{
 };
 document.getElementById('importBtn').onclick=()=>document.getElementById('fileInput').click();
 document.getElementById('fileInput').onchange=async ev=>{
-  const f=ev.target.files[0];if(!f)return;
+  const files=[...ev.target.files];if(!files.length)return;
+  const csvs=files.filter(f=>/\.csv$/i.test(f.name)||f.type==='text/csv');
+  if(csvs.length){
+    let added=0,seen=0;
+    for(const f of csvs){try{const r=importCSV(await readText(f));added+=r.added;seen+=r.seen}catch(e){alert('Impossible de lire « '+f.name+' » : ce n\'est pas un export CSV Boursorama.')}}
+    save();state.tab='reel';render();
+    alert(`${seen} opérations lues, ${added} nouvelles ajoutées.`);
+    ev.target.value='';
+    if(csvs.length===files.length)return;
+  }
+  const f=files.find(f=>!csvs.includes(f));if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.expenses))throw 0;
-    if(state.expenses.length&&!confirm('Remplacer les dépenses actuelles par celles du fichier ?'))return;
-    state=Object.assign(blank(),d);save();render();}
+    if((state.expenses.length||state.tx.length)&&!confirm('Remplacer toutes les données actuelles par celles du fichier ?'))return;
+    state=Object.assign(blank(),d);if(!d.tx)state.tx=[];save();render();}
   catch(e){alert('Fichier invalide : ce n\'est pas un export du budget.');}
   ev.target.value='';
 };
+// ===== Dépenses réelles (relevés bancaires) =====
+const RUBS=[
+ ['Logement','#2F6B5E'],['Énergie & eau','#5B7DB1'],['Assurances','#D08C3A'],['Internet & téléphone','#8A6BAE'],
+ ['Alimentation','#5E9C7A'],['Restaurants & bars','#B4532A'],['Carburant','#C9A227'],['Péages & stationnement','#A07C3C'],
+ ['Transports','#6C8EA4'],['Entretien véhicule','#7F7A6E'],['Amendes','#9C3D3D'],['Sport','#3E8E9E'],
+ ['Vacances','#C27BA0'],['Loisirs & sorties','#D9A05B'],['Shopping en ligne & high-tech','#5A6FBF'],['Vêtements','#B8860B'],
+ ['Maison','#8B9467'],['Santé','#4FA38A'],['Enfant & école','#E08A62'],['Abonnements numériques','#7E63B8'],
+ ['Presse','#9A7B5B'],['Crédits & paiements fractionnés','#A3485A'],['Cadeaux & dons','#C76B98'],['Virements à des proches','#8C8C8C'],
+ ['Retraits & chèques','#A39E93'],['Divers','#B5B0A6']];
+const RUB_COLOR=Object.fromEntries(RUBS);
+const EXCLUDE='__exclu';
+const CAT_MAP={
+ 'Loyers, Charges':'Logement','Energie (électricité, gaz, fuel, chauffage…)':'Énergie & eau','Eau':'Énergie & eau',
+ 'Assurances (Auto/Moto)':'Assurances','Assurances':'Assurances','Assurance habitation':'Assurances',
+ 'Téléphonie (fixe et mobile)':'Internet & téléphone','Multimedia à domicile (TV, internet, téléphonie…)':'Internet & téléphone','Abonnements & téléphonie - Autres':'Internet & téléphone',
+ 'Alimentation':'Alimentation','Restaurants, bars, discothèques…':'Restaurants & bars','Carburant':'Carburant',
+ 'Péages':'Péages & stationnement','Parking':'Péages & stationnement','Transports quotidiens (métro, bus…)':'Transports','Transports longue distance (avions, trains…)':'Transports',
+ 'Entretien - Réparation':'Entretien véhicule','Contraventions':'Amendes',
+ 'Equipements sportifs et artistiques':'Sport','Club / association (sport, hobby, art…)':'Sport',
+ 'Hébergement (hôtels, camping…)':'Vacances','Agences de voyages':'Vacances',
+ 'Divertissement - culture (ciné, théâtre, concerts…)':'Loisirs & sorties','Loisirs - Autres':'Loisirs & sorties','Dépenses Jeux et paris':'Loisirs & sorties',
+ 'Electronique et informatique':'Shopping en ligne & high-tech','Livres, CD/DVD, bijoux, jouets…':'Shopping en ligne & high-tech',
+ 'Vêtements et accessoires':'Vêtements','Mobilier, électroménager, décoration…':'Maison','Bricolage et jardinage':'Maison','Laverie, Pressing …':'Maison',
+ 'Pharmacie et laboratoire':'Santé','Médecins et frais médicaux':'Santé','Optique, audition…':'Santé','Bien-être et soins (coiffeur, parfums…)':'Divers',
+ 'Etudes (formation, fournitures, cantines…)':'Enfant & école','Journaux, magazines…':'Presse',
+ 'Crédit conso':'Crédits & paiements fractionnés','Emprunt immobilier':'Crédits & paiements fractionnés',
+ 'Dons et Cadeaux':'Cadeaux & dons','Solidarité - Autres':'Cadeaux & dons','Virements émis':'Virements à des proches',
+ 'Retraits cash':'Retraits & chèques','Chèques':'Retraits & chèques',
+ 'Mouvements internes débiteurs':EXCLUDE,'Mouvements internes créditeurs':EXCLUDE,'Virements émis de comptes à comptes':EXCLUDE,
+ 'Virements reçus de comptes à comptes':EXCLUDE,'Virements reçus':EXCLUDE,'Salaire fixe':EXCLUDE,
+ 'Remboursements frais de vie quotidienne':'Divers','Allocations familiales':EXCLUDE};
+// commerçant > catégorie de la banque (ordre important)
+const MERCHANT_RULES=[
+ [/cofidis|oney|younited|floa|\bpret\b|ech pret|remb anticipe/i,'Crédits & paiements fractionnés'],
+ [/virement depuis (compte perso|compte commun|boursobank|livret)/i,EXCLUDE],
+ [/vir inst (stephane fortems|fortems stephane)/i,EXCLUDE],
+ [/location albiez/i,'Vacances'],
+ [/decathlon|troc v[eé]lo|karate|intersport|go sport|telepherique|remontees/i,'Sport'],
+ [/fulli|\barea\b|aprr|sanef|stationnement|paybyphone/i,'Péages & stationnement'],
+ [/so press|courrierinternati|im mag|l.?equipe/i,'Presse'],
+ [/google|deezer|spotify|strava|render\.com|wordpress|netflix|disney|canal/i,'Abonnements numériques'],
+ [/amazon|temu|aliexpress|cdiscount|fnac|darty|boulanger(?!ie)/i,'Shopping en ligne & high-tech'],
+ [/airbnb|booking|hotel/i,'Vacances'],
+ [/mokamatic/i,'Alimentation']];
+
+function readText(f){return f.arrayBuffer().then(b=>{let t=new TextDecoder('utf-8').decode(b);if(t.includes('�'))t=new TextDecoder('windows-1252').decode(b);return t.replace(/^﻿/,'')})}
+function parseCSV(t){
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===';'){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+    else f+=c}
+  if(f||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.length>1);
+}
+const num=s=>parseFloat(String(s).replace(/[\s  ]/g,'').replace(',','.'));
+function importCSV(text){
+  const rows=parseCSV(text),h=rows.shift().map(x=>x.trim().toLowerCase());
+  const ix=n=>h.findIndex(x=>x===n);
+  const iD=ix('date opération'),iL=ix('libellé'),iS=ix('libellé suggéré'),iC=ix('catégorie'),iP=ix('catégorie parente'),iA=h.findIndex(x=>x==='montant'||x==='solde'),iAc=ix('libellé compte');
+  if(iD<0||iL<0||iA<0)throw new Error('format');
+  state.tx=state.tx||[];
+  const have={};state.tx.forEach(t=>{const k=t.k;have[k]=(have[k]||0)+1});
+  const inFile={};let added=0,seen=0;
+  rows.forEach(r=>{
+    if(!r[iD]||!/^\d{4}-\d{2}-\d{2}$/.test(r[iD].trim()))return;
+    const acctLbl=(r[iAc]||'').trim(), acct=/commun|joint/i.test(acctLbl)?'joint':'perso';
+    const t={d:r[iD].trim(),lib:r[iL].trim(),s:(r[iS]||'').trim(),c:(r[iC]||'').trim(),p:(r[iP]||'').trim(),m:num(r[iA]),a:acct};
+    if(isNaN(t.m))return;seen++;
+    t.k=[t.d,t.lib,t.m,t.a].join('|');inFile[t.k]=(inFile[t.k]||0)+1;
+    if(inFile[t.k]>(have[t.k]||0)){state.tx.push(t);have[t.k]=(have[t.k]||0)+1;added++}
+  });
+  state.tx.sort((a,b)=>b.d.localeCompare(a.d));
+  return {added,seen};
+}
+const merchant=t=>(t.s&&!/^carte \d/i.test(t.s)?t.s:t.lib.replace(/^(CARTE \d\d\/\d\d\/\d\d|PRLV SEPA|VIR INST|VIR)\s*/i,'').replace(/\s*CB\*\d+$/,'')).trim();
+function rubOf(t){
+  state.rules=state.rules||{};
+  if(t.r) return t.r;
+  const mk=merchant(t).toLowerCase();if(state.rules[mk])return state.rules[mk];
+  const txt=t.lib+' '+t.s;
+  for(const [re,r] of MERCHANT_RULES) if(re.test(txt)) return r;
+  if(CAT_MAP[t.c]) return CAT_MAP[t.c];
+  if(/revenu|salaire|allocation|prestation/i.test(t.p+' '+t.c)) return EXCLUDE;
+  return 'Divers';
+}
+let rState={rub:null,q:'',limit:25}, rChart;
+const ym=d=>d.slice(0,7), ymLabel=k=>MONTHS[+k.slice(5)-1]+' '+k.slice(2,4);
+function renderReel(){
+  document.getElementById('subTxt').textContent='Dépenses réelles d\'après vos relevés';
+  const all=(state.tx||[]);
+  document.getElementById('rEmpty').hidden=!!all.length;
+  ['.filters','.grid2r'].forEach(sel=>document.querySelector('#reelView '+sel).style.display=all.length?'':'none');
+  document.querySelectorAll('#reelView .kpis, #reelView .section').forEach(e=>e.style.display=all.length?'':'none');
+  if(!all.length)return;
+  const months=[...new Set(all.map(t=>ym(t.d)))].sort();
+  const fS=document.getElementById('rFrom'),tS=document.getElementById('rTo');
+  if(fS.options.length!==months.length){fS.innerHTML='';tS.innerHTML='';months.forEach(m=>{fS.add(new Option(ymLabel(m),m));tS.add(new Option(ymLabel(m),m))});}
+  const nowK=new Date().toISOString().slice(0,7), lastFull=months.length>1&&months[months.length-1]>=nowK?months[months.length-2]:months[months.length-1];
+  state.rf=state.rf&&months.includes(state.rf.from)&&months.includes(state.rf.to)?state.rf:{acct:'all',from:months[0],to:lastFull};
+  fS.value=state.rf.from;tS.value=state.rf.to;document.getElementById('rAcct').value=state.rf.acct;
+  const {acct,from,to}=state.rf;
+  const txs=all.filter(t=>(acct==='all'||t.a===acct)&&ym(t.d)>=from&&ym(t.d)<=to).map(t=>({...t,rub:rubOf(t)})).filter(t=>t.rub!==EXCLUDE);
+  const spend=txs.reduce((s,t)=>s-t.m,0);
+  const nMonths=months.filter(m=>m>=from&&m<=to).length||1;
+  const byRub={};txs.forEach(t=>byRub[t.rub]=(byRub[t.rub]||0)-t.m);
+  const rubs=Object.entries(byRub).filter(([,v])=>Math.abs(v)>0.005).sort((a,b)=>b[1]-a[1]);
+  document.getElementById('rTotal').textContent=eur0(spend);
+  document.getElementById('rPeriod').textContent=ymLabel(from)+' → '+ymLabel(to)+' · '+nMonths+' mois';
+  document.getElementById('rAvg').textContent=eur0(spend/nMonths);
+  document.getElementById('rCount').textContent=txs.length.toLocaleString('fr-FR');
+  const top=rubs.find(([r])=>r!=='Logement')||rubs[0];
+  document.getElementById('rTop').textContent=top?top[0]:'–';
+  document.getElementById('rTopHint').textContent=top?eur0(top[1]/nMonths)+' / mois (hors logement)':'';
+  // rubriques
+  const max=rubs.length?rubs[0][1]:1, box=document.getElementById('rRub');
+  box.innerHTML=rubs.map(([r,v])=>`<div class="rub${rState.rub===r?' sel':''}" data-r="${esc(r)}"><div><span class="dot" style="background:${RUB_COLOR[r]||'#999'}"></span>${esc(r)}</div>
+    <div class="amt">${eur0(v)}<small>${eur0(v/nMonths)}/mois</small></div><div class="bar"><i style="width:${Math.max(1,v/max*100)}%;background:${RUB_COLOR[r]||'#999'}"></i></div></div>`).join('');
+  box.querySelectorAll('.rub').forEach(el=>el.onclick=()=>{rState.rub=rState.rub===el.dataset.r?null:el.dataset.r;rState.limit=25;renderReel()});
+  // mois par mois : 7 premières rubriques + autres
+  const mlist=months.filter(m=>m>=from&&m<=to), topR=rubs.slice(0,7).map(r=>r[0]);
+  const series={};[...topR,'Autres'].forEach(r=>series[r]=mlist.map(()=>0));
+  txs.forEach(t=>{const i=mlist.indexOf(ym(t.d));const r=topR.includes(t.rub)?t.rub:'Autres';series[r][i]-=t.m});
+  const focus=rState.rub;
+  const ds=focus?[{label:focus,data:mlist.map(m=>-txs.filter(t=>t.rub===focus&&ym(t.d)===m).reduce((s,t)=>s+t.m,0)),backgroundColor:RUB_COLOR[focus],borderRadius:3,maxBarThickness:36}]
+    :Object.entries(series).map(([r,d])=>({label:r,data:d,backgroundColor:RUB_COLOR[r]||css('--c7'),stack:'s',borderRadius:2,maxBarThickness:36}));
+  if(rChart)rChart.destroy();
+  rChart=new Chart(document.getElementById('rBars'),{type:'bar',data:{labels:mlist.map(ymLabel),datasets:ds},options:{maintainAspectRatio:false,
+    scales:{x:{stacked:!focus,grid:{display:false}},y:{stacked:!focus,grid:{color:css('--line')},ticks:{callback:v=>eur0(v)}}},
+    plugins:{legend:{display:!focus,position:'bottom',labels:{boxWidth:10,boxHeight:10,usePointStyle:true,color:css('--ink')}},
+      tooltip:{mode:'index',filter:i=>Math.abs(i.raw)>0.5,callbacks:{label:c=>` ${c.dataset.label} : ${eur0(c.raw)}`,footer:it=>focus?'':'Total : '+eur0(it.reduce((a,i)=>a+i.raw,0))}}}}});
+  // détail
+  const q=rState.q.toLowerCase();
+  let det=txs.filter(t=>(!focus||t.rub===focus)&&(!q||(t.lib+' '+t.s).toLowerCase().includes(q)));
+  document.getElementById('rDetTitle').textContent=(focus||'Toutes les opérations')+' · '+eur0(det.reduce((s,t)=>s-t.m,0));
+  document.getElementById('rClear').hidden=!focus;
+  const bym={};det.forEach(t=>{const k=merchant(t);bym[k]=(bym[k]||0)-t.m});
+  document.getElementById('rMerch').innerHTML=Object.entries(bym).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([k,v])=>`<span data-q="${esc(k)}">${esc(k)}<b>${eur0(v)}</b></span>`).join('');
+  document.querySelectorAll('#rMerch span').forEach(s=>s.onclick=()=>{rState.q=s.dataset.q;document.getElementById('rSearch').value=s.dataset.q;renderReel()});
+  const opts=RUBS.map(r=>r[0]).concat(['Exclure (virement interne)']);
+  const tb=document.getElementById('rRows');
+  tb.innerHTML=det.slice(0,rState.limit).map((t,i)=>`<tr><td>${t.d.slice(8)}/${t.d.slice(5,7)}/${t.d.slice(2,4)}</td><td>${esc(merchant(t))}<div class="tag">${esc(t.lib)}</div></td>
+    <td class="hide-sm">${t.a==='joint'?'Joint':'Perso'}</td><td><select data-i="${i}">${opts.map(o=>`<option${o===t.rub?' selected':''}>${esc(o)}</option>`).join('')}</select></td>
+    <td class="num ${t.m>0?'pos':''}">${t.m>0?'+':''}${eur(Math.abs(t.m))}</td></tr>`).join('');
+  tb.querySelectorAll('select').forEach(sel=>sel.onchange=()=>{
+    const t=det[+sel.dataset.i], v=sel.value==='Exclure (virement interne)'?EXCLUDE:sel.value, mk=merchant(t);
+    const orig=state.tx.find(x=>x.k===t.k);
+    const same=txs.filter(x=>merchant(x)===mk).length;
+    if(same>1&&confirm(`Reclasser aussi les ${same} opérations « ${mk} » dans « ${sel.value} » ?`)){state.rules[mk.toLowerCase()]=v;state.tx.forEach(x=>{if(merchant(x)===mk)delete x.r})}
+    else if(orig) orig.r=v;
+    save();renderReel();
+  });
+  const more=document.getElementById('rMore');
+  more.innerHTML=det.length>rState.limit?`<button>Afficher plus (${det.length-rState.limit} restantes)</button>`:'';
+  if(more.firstChild)more.firstChild.onclick=()=>{rState.limit+=200;renderReel()};
+}
+document.getElementById('rAcct').onchange=ev=>{state.rf.acct=ev.target.value;save();renderReel()};
+document.getElementById('rFrom').onchange=ev=>{state.rf.from=ev.target.value;if(state.rf.to<state.rf.from)state.rf.to=state.rf.from;save();renderReel()};
+document.getElementById('rTo').onchange=ev=>{state.rf.to=ev.target.value;if(state.rf.from>state.rf.to)state.rf.from=state.rf.to;save();renderReel()};
+document.getElementById('rSearch').oninput=ev=>{rState.q=ev.target.value;rState.limit=25;renderReel()};
+document.getElementById('rClear').onclick=()=>{rState.rub=null;renderReel()};
+
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',render);
 render();
 </script>
