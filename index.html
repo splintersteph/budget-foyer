@@ -80,6 +80,10 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .rub .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .rub .bar i{display:block;height:100%;border-radius:3px}
 .rub .amt{font-variant-numeric:tabular-nums;font-weight:600}
+.rub .splt{grid-column:1/-1;font-size:.76rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend-split{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82rem;margin:0 8px 10px}
+.legend-split .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.sw.p{background:var(--accent)}.sw.j{background:var(--c2)}
 .rub .amt small{font-weight:400;color:var(--muted);margin-left:6px}
 .merch{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .merch span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:.82rem;cursor:pointer}
@@ -550,7 +554,7 @@ function renderReel(){
   const txs=all.filter(t=>(acct==='all'||t.a===acct)&&ym(t.d)>=from&&ym(t.d)<=to).map(t=>({...t,rub:rubOf(t)})).filter(t=>t.rub!==EXCLUDE);
   const spend=txs.reduce((s,t)=>s-t.m,0);
   const nMonths=months.filter(m=>m>=from&&m<=to).length||1;
-  const byRub={};txs.forEach(t=>byRub[t.rub]=(byRub[t.rub]||0)-t.m);
+  const byRub={},split={};txs.forEach(t=>{byRub[t.rub]=(byRub[t.rub]||0)-t.m;split[t.rub]=split[t.rub]||{perso:0,joint:0};split[t.rub][t.a]-=t.m});
   const rubs=Object.entries(byRub).filter(([,v])=>Math.abs(v)>0.005).sort((a,b)=>b[1]-a[1]);
   document.getElementById('rTotal').textContent=eur0(spend);
   document.getElementById('rPeriod').textContent=ymLabel(from)+' → '+ymLabel(to)+' · '+nMonths+' mois';
@@ -562,7 +566,11 @@ function renderReel(){
   // rubriques
   const max=rubs.length?rubs[0][1]:1, box=document.getElementById('rRub');
   box.innerHTML=rubs.map(([r,v])=>`<div class="rub${rState.rub===r?' sel':''}" data-r="${esc(r)}"><div><span class="dot" style="background:${RUB_COLOR[r]||'#999'}"></span>${esc(r)}</div>
-    <div class="amt">${eur0(v)}<small>${eur0(v/nMonths)}/mois</small></div><div class="bar"><i style="width:${Math.max(1,v/max*100)}%;background:${RUB_COLOR[r]||'#999'}"></i></div></div>`).join('');
+    <div class="amt">${eur0(v)}<small>${eur0(v/nMonths)}/mois</small></div>${acct==='all'?splitBar(r,v):`<div class="bar"><i style="width:${Math.max(1,v/max*100)}%;background:${RUB_COLOR[r]||'#999'}"></i></div>`}</div>`).join('');
+  if(acct==='all') box.insertAdjacentHTML('afterbegin',`<div class="legend-split"><span><i class="sw p"></i>${esc(state.contrib.nameA||'Perso')} (compte perso) ${eur0(Object.values(split).reduce((a,x)=>a+x.perso,0))}</span><span><i class="sw j"></i>Compte joint ${eur0(Object.values(split).reduce((a,x)=>a+x.joint,0))}</span></div>`);
+  function splitBar(r,v){const sp=split[r],w=Math.max(1,v/max*100),pp=v?Math.max(0,sp.perso)/(Math.max(0,sp.perso)+Math.max(0,sp.joint)||1)*100:0;
+    return `<div class="bar" style="background:var(--line)"><span style="display:flex;width:${w}%;height:100%"><i style="width:${pp}%;background:var(--accent);border-radius:3px 0 0 3px"></i><i style="width:${100-pp}%;background:var(--c2);border-radius:0 3px 3px 0"></i></span></div>
+    <div class="splt">Perso ${eur0(sp.perso)} · Joint ${eur0(sp.joint)}</div>`}
   box.querySelectorAll('.rub').forEach(el=>el.onclick=()=>{rState.rub=rState.rub===el.dataset.r?null:el.dataset.r;rState.limit=25;renderReel()});
   // mois par mois : 7 premières rubriques + autres
   const mlist=months.filter(m=>m>=from&&m<=to), topR=rubs.slice(0,7).map(r=>r[0]);
