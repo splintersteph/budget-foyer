@@ -115,9 +115,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div class="card section">
     <h2>Dépenses</h2>
     <table>
-      <thead><tr><th>Poste</th><th class="hide-sm">Fréquence</th><th class="num">Le</th><th class="num">Montant</th><th class="num">/ an</th><th class="num hide-sm">Part</th><th></th></tr></thead>
+      <thead><tr><th>Poste</th><th class="hide-sm">Fréquence</th><th class="num">Le</th><th class="num hide-sm">Prélèvement</th><th class="num">/ mois</th><th class="num">/ an</th><th class="num hide-sm">Part</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
-      <tfoot><tr><td>Total</td><td class="hide-sm"></td><td></td><td></td><td class="num" id="tYear"></td><td class="hide-sm"></td><td></td></tr></tfoot>
+      <tfoot><tr><td>Total</td><td class="hide-sm"></td><td></td><td class="hide-sm"></td><td class="num" id="tMonth"></td><td class="num" id="tYear"></td><td class="hide-sm"></td><td></td></tr></tfoot>
     </table>
   </div>
 
@@ -222,17 +222,17 @@ function render(){
   const colors=catColors();
   const tb=document.getElementById('rows');tb.innerHTML='';
   const sorted=[...state.expenses].sort((a,b)=>yearly(b)-yearly(a));
-  if(!sorted.length) tb.innerHTML='<tr><td colspan="7" class="empty">Aucune dépense pour l\'instant.<br>Ajoutez-en une ou importez votre fichier.</td></tr>';
+  if(!sorted.length) tb.innerHTML='<tr><td colspan="8" class="empty">Aucune dépense pour l\'instant.<br>Ajoutez-en une ou importez votre fichier.</td></tr>';
   sorted.forEach(e=>{
     const y=yearly(e), tr=document.createElement('tr');
     const startTxt=(+e.start>1)?' · dès '+MONTHS[e.start-1].toLowerCase():'';
     tr.innerHTML=`<td><span class="dot" style="background:${colors[e.cat||'Divers']}"></span>${esc(e.name)}<div class="tag">${esc(e.cat||'Divers')}${e.note?' · '+esc(e.note):''}${startTxt}</div></td>
-      <td class="hide-sm">${FREQ_LABEL[e.freq]||e.freq}</td><td class="num">${e.day?e.day:'–'}</td><td class="num">${eur(+e.amount)}</td><td class="num">${eur0(y)}</td>
+      <td class="hide-sm">${FREQ_LABEL[e.freq]||e.freq}</td><td class="num">${e.day?e.day:'–'}</td><td class="num hide-sm">${eur(+e.amount)}</td><td class="num"><strong>${eur(Math.round(y/12*100)/100)}</strong></td><td class="num">${eur0(y)}</td>
       <td class="num hide-sm">${total?Math.round(y/total*100):0} %</td><td class="num"><button class="rowbtn">Modifier</button></td>`;
     tr.querySelector('button').onclick=()=>openDlg(e.id);
     tb.appendChild(tr);
   });
-  document.getElementById('tYear').textContent=eur0(total);
+  document.getElementById('tYear').textContent=eur0(total);document.getElementById('tMonth').textContent=eur(Math.round(total/12*100)/100);
 
   // contributions
   ['nameA','nameB'].forEach(k=>{const el=document.getElementById(k);if(document.activeElement!==el)el.value=state.contrib[k]||''});
