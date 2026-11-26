@@ -68,6 +68,14 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .note{font-size:.82rem;color:var(--muted);margin-top:14px}
 .banner{background:var(--accent-soft);border-radius:10px;padding:12px 14px;font-size:.88rem;margin-bottom:16px}
 .section{margin-bottom:16px}
+.ap-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 12px}
+.ap-grid .label{color:var(--muted);font-size:.82rem}
+.ap-grid .val{font-family:Fraunces,Georgia,serif;font-size:1.6rem;font-weight:650;font-variant-numeric:tabular-nums}
+.ap-grid .hint{color:var(--muted);font-size:.8rem}
+.ap-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line)}
+.ap-bar i{display:block;height:100%}
+#apBarA{background:var(--accent)}#apBarB{background:var(--c2)}
+@media (max-width:820px){.ap-grid{grid-template-columns:1fr 1fr}.ap-grid>div:last-child{grid-column:1/-1}}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px}
 .tabs button{border:none;background:none;border-radius:0;padding:10px 16px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
@@ -172,6 +180,20 @@ td.pos{color:var(--accent)}
     <div class="card kpi"><div class="label">Total annuel</div><div class="val" id="kYear">–</div><div class="hint" id="kCount">–</div></div>
     <div class="card kpi"><div class="label" id="kInLbl">Apports au compte</div><div class="val" id="kIn">–</div><div class="hint" id="kInHint">par mois</div></div>
     <div class="card kpi"><div class="label" id="kBalLbl">Solde mensuel moyen</div><div class="val" id="kBal">–</div><div class="hint" id="kBalHint">apports − dépenses</div></div>
+  </div>
+
+  <div class="card section" id="apportsCard" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0" id="apTitle">Apports au compte joint</h2>
+      <span class="tag" id="apHint"></span>
+    </div>
+    <div class="ap-grid">
+      <div><div class="label" id="apNameA">Personne 1</div><div class="val" id="apA">–</div><div class="hint" id="apAh"></div></div>
+      <div><div class="label" id="apNameB">Personne 2</div><div class="val" id="apB">–</div><div class="hint" id="apBh"></div></div>
+      <div><div class="label">Total versé</div><div class="val" id="apT">–</div><div class="hint" id="apTh"></div></div>
+    </div>
+    <div class="ap-bar"><i id="apBarA"></i><i id="apBarB"></i></div>
+    <div class="tag" id="apDiff" style="margin-top:8px"></div>
   </div>
 
   <div class="grid2">
@@ -305,6 +327,7 @@ function render(){
   document.getElementById('addBtn').hidden=reel;
   document.getElementById('year').parentElement.style.visibility=reel?'hidden':'';
   if(reel){renderReel();return;}
+  renderApports(!perso);
   const ys=document.getElementById('year');
   if(!ys.options.length){const y0=new Date().getFullYear();for(let y=y0-1;y<=y0+2;y++)ys.add(new Option(y,y));}
   ys.value=state.year;
@@ -560,6 +583,33 @@ function rubOf(t){
 }
 let rState={rub:null,q:'',limit:25}, rChart;
 const ym=d=>d.slice(0,7), ymLabel=k=>MONTHS[+k.slice(5)-1]+' '+k.slice(2,4);
+function renderApports(show){
+  const card=document.getElementById('apportsCard');
+  const credits=(state.tx||[]).filter(t=>t.a==='joint'&&t.m>0);
+  if(!show||!credits.length){card.hidden=true;return}
+  const who=t=>{const x=(t.s+' '+t.lib).toLowerCase();
+    if(/steph/.test(x))return 'A'; if(/cass/.test(x))return 'B';
+    if(/depuis compte perso/.test(x))return 'A'; if(/depuis (boursobank|livret)/.test(x))return 'B'; return null};
+  const yr=credits.map(t=>t.d.slice(0,4)).sort().pop();
+  const tr=credits.filter(t=>t.d.startsWith(yr)).map(t=>({t,w:who(t)})).filter(x=>x.w);
+  if(!tr.length){card.hidden=true;return}
+  card.hidden=false;
+  const sum=w=>tr.filter(x=>x.w===w).reduce((s,x)=>s+x.t.m,0), cnt=w=>tr.filter(x=>x.w===w).length;
+  const A=sum('A'),B=sum('B'),T=A+B, last=tr.map(x=>x.t.d).sort().pop();
+  const nm=Math.max(1,+last.slice(5,7)); // mois écoulés depuis janvier
+  const nA=state.contrib.nameA||'Stéphane', nB=state.contrib.nameB||'Cassandre';
+  const dd=last.slice(8)+'/'+last.slice(5,7)+'/'+last.slice(0,4);
+  document.getElementById('apTitle').textContent='Apports au compte joint depuis le 1er janvier '+yr;
+  document.getElementById('apHint').textContent="d'après les relevés importés, jusqu'au "+dd;
+  document.getElementById('apNameA').textContent=nA;document.getElementById('apNameB').textContent=nB;
+  document.getElementById('apA').textContent=eur0(A);document.getElementById('apB').textContent=eur0(B);document.getElementById('apT').textContent=eur0(T);
+  document.getElementById('apAh').textContent=(T?Math.round(A/T*100):0)+' % · '+cnt('A')+' virements · ≈ '+eur0(A/nm)+'/mois';
+  document.getElementById('apBh').textContent=(T?Math.round(B/T*100):0)+' % · '+cnt('B')+' virements · ≈ '+eur0(B/nm)+'/mois';
+  document.getElementById('apTh').textContent='≈ '+eur0(T/nm)+' / mois sur '+nm+' mois';
+  document.getElementById('apBarA').style.width=(T?A/T*100:0)+'%';document.getElementById('apBarB').style.width=(T?B/T*100:0)+'%';
+  const diff=A-B;
+  document.getElementById('apDiff').textContent=Math.abs(diff)<1?'Apports à égalité.':`${diff>0?nA:nB} a versé ${eur0(Math.abs(diff))} de plus que ${diff>0?nB:nA}.`;
+}
 function renderReel(){
   document.getElementById('subTxt').textContent='Dépenses réelles d\'après vos relevés';
   const all=(state.tx||[]);
