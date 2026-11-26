@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{
   --bg:#F7F4EE; --card:#FFFFFF; --ink:#22201C; --muted:#6E685E; --line:#E6E0D5;
@@ -121,7 +122,7 @@ td.pos{color:var(--accent)}
       <button class="primary" id="addBtn">+ Ajouter une dépense</button>
       <button id="importBtn">Importer</button>
       <button id="exportBtn">Exporter</button>
-      <input type="file" id="fileInput" accept=".json,.csv,application/json,text/csv" multiple hidden>
+      <input type="file" id="fileInput" accept=".json,.csv,.xlsx,.xls,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
     </div>
   </header>
 
@@ -161,7 +162,7 @@ td.pos{color:var(--accent)}
       </table>
       <div id="rMore" style="text-align:center;margin-top:12px"></div>
     </div>
-    <p class="note">Importez vos relevés Boursorama (export CSV) avec le bouton « Importer » : plusieurs fichiers et plusieurs comptes à la fois, les doublons sont ignorés. Les virements entre vos comptes et vers le compte joint, et les salaires, sont exclus pour ne rien compter deux fois. Changez la rubrique d'une opération pour la reclasser (et tout le même commerçant si vous le souhaitez).</p>
+    <p class="note">Importez vos relevés Boursorama (export CSV ou Excel) avec le bouton « Importer » : plusieurs fichiers et plusieurs comptes à la fois, les doublons sont ignorés. Les virements entre vos comptes et vers le compte joint, et les salaires, sont exclus pour ne rien compter deux fois. Changez la rubrique d'une opération pour la reclasser (et tout le même commerçant si vous le souhaitez).</p>
     <div class="empty card" id="rEmpty" hidden>Aucune opération importée.<br>Cliquez sur « Importer » et choisissez un ou plusieurs exports CSV de vos comptes.</div>
   </section>
 
@@ -432,10 +433,10 @@ document.getElementById('exportBtn').onclick=()=>{
 document.getElementById('importBtn').onclick=()=>document.getElementById('fileInput').click();
 document.getElementById('fileInput').onchange=async ev=>{
   const files=[...ev.target.files];if(!files.length)return;
-  const csvs=files.filter(f=>/\.csv$/i.test(f.name)||f.type==='text/csv');
+  const csvs=files.filter(f=>/\.(csv|xlsx|xls)$/i.test(f.name)||f.type==='text/csv');
   if(csvs.length){
     let added=0,seen=0;
-    for(const f of csvs){try{const r=importCSV(await readText(f));added+=r.added;seen+=r.seen}catch(e){alert('Impossible de lire « '+f.name+' » : ce n\'est pas un export CSV Boursorama.')}}
+    for(const f of csvs){try{const r=/\.xlsx?$/i.test(f.name)?await importXLSX(f):importCSV(await readText(f));added+=r.added;seen+=r.seen}catch(e){alert('Impossible de lire « '+f.name+' » : ce n\'est pas un export Boursorama (CSV ou Excel).')}}
     save();state.tab='reel';render();
     alert(`${seen} opérations lues, ${added} nouvelles ajoutées.`);
     ev.target.value='';
@@ -505,16 +506,38 @@ function parseCSV(t){
   return rows.filter(r=>r.length>1);
 }
 const num=s=>parseFloat(String(s).replace(/[\s  ]/g,'').replace(',','.'));
-function importCSV(text){
-  const rows=parseCSV(text),h=rows.shift().map(x=>x.trim().toLowerCase());
-  const ix=n=>h.findIndex(x=>x===n);
-  const iD=ix('date opération'),iL=ix('libellé'),iS=ix('libellé suggéré'),iC=ix('catégorie'),iP=ix('catégorie parente'),iA=h.findIndex(x=>x==='montant'||x==='solde'),iAc=ix('libellé compte');
+function importCSV(text){return importRows(parseCSV(text))}
+function cellStr(v){
+  if(v==null)return '';
+  if(v instanceof Date){const z=new Date(v.getTime()-v.getTimezoneOffset()*60000);return z.toISOString().slice(0,10)}
+  return String(v);
+}
+async function importXLSX(file){
+  if(!window.XLSX)throw new Error('lib');
+  const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+  let added=0,seen=0;
+  wb.SheetNames.forEach(n=>{const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}).map(r=>r.map(cellStr));
+    if(rows.length){const r=importRows(rows);added+=r.added;seen+=r.seen}});
+  return {added,seen};
+}
+function importRows(rows){
+  rows=rows.filter(r=>r.some(c=>String(c).trim()!==''));
+  const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v).trim());
+  let iD,iL,iS,iC,iP,iA,iAc;
+  if(rows.length&&isDate(rows[0][0])){ // export sans ligne d'en-tête : colonnes dans l'ordre Boursorama
+    [iD,iL,iS,iC,iP,iA,iAc]=[0,2,3,4,5,6,9];
+  } else {
+    const h=rows.shift().map(x=>String(x).trim().toLowerCase());
+    const ix=n=>h.findIndex(x=>x===n);
+    iD=ix('date opération');iL=ix('libellé');iS=ix('libellé suggéré');iC=ix('catégorie');iP=ix('catégorie parente');iA=h.findIndex(x=>x==='montant'||x==='solde');iAc=ix('libellé compte');
+  }
   if(iD<0||iL<0||iA<0)throw new Error('format');
   state.tx=state.tx||[];
   const have={};state.tx.forEach(t=>{const k=t.k;have[k]=(have[k]||0)+1});
   const inFile={};let added=0,seen=0;
   rows.forEach(r=>{
-    if(!r[iD]||!/^\d{4}-\d{2}-\d{2}$/.test(r[iD].trim()))return;
+    r=r.map(cellStr);
+    if(!r[iD]||!isDate(r[iD]))return;
     const acctLbl=(r[iAc]||'').trim(), acct=/commun|joint/i.test(acctLbl)?'joint':'perso';
     const t={d:r[iD].trim(),lib:r[iL].trim(),s:(r[iS]||'').trim(),c:(r[iC]||'').trim(),p:(r[iP]||'').trim(),m:num(r[iA]),a:acct};
     if(isNaN(t.m))return;seen++;
