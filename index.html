@@ -128,6 +128,7 @@ td.pos{color:var(--accent)}
     </div>
     <div class="toolbar">
       <button class="primary" id="addBtn">+ Ajouter une dépense</button>
+      <button id="syncBtn" hidden title="Recharger les données chiffrées enregistrées en ligne">🔒 Données en ligne</button>
       <button id="importBtn">Importer</button>
       <button id="exportBtn">Exporter</button>
       <input type="file" id="fileInput" accept=".json,.csv,.xlsx,.xls,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
@@ -140,7 +141,7 @@ td.pos{color:var(--accent)}
     <button role="tab" data-tab="reel">Dépenses réelles</button>
   </nav>
 
-  <div class="banner" id="privacy">🔒 Les montants sont enregistrés uniquement dans ce navigateur. Rien n'est envoyé en ligne. Utilisez « Exporter » pour sauvegarder un fichier ou le partager.</div>
+  <div class="banner" id="privacy">🔒 Les données sont chiffrées : sans le mot de passe, personne ne peut les lire. Vos modifications faites ici restent dans ce navigateur ; « Exporter » permet d'en garder une copie.</div>
 
   <section id="reelView" hidden>
     <div class="filters">
@@ -230,6 +231,18 @@ td.pos{color:var(--accent)}
   <p class="note">Fréquences : « Mensuel » = 12 prélèvements ; « Année scolaire » = de septembre à juin (10 mois) ; « Trimestriel » et « Annuel » partent du mois de début indiqué. Le mois et l'année de début permettent de faire commencer une dépense en cours de route ; le nombre de prélèvements sert pour les crédits et paiements en plusieurs fois.</p>
   </div>
 </div>
+
+<dialog id="unlockDlg">
+  <form id="unlockForm">
+    <h2>🔒 Vos données</h2>
+    <p class="tag" style="margin-top:-6px">Les données du budget sont stockées chiffrées. Entrez le mot de passe pour les ouvrir.</p>
+    <label for="unlockPw">Mot de passe</label>
+    <input id="unlockPw" type="password" autocomplete="current-password" required>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink)"><input type="checkbox" id="unlockRem" checked style="width:auto"> Se souvenir sur cet appareil</label>
+    <div class="tag" id="unlockMsg" style="color:var(--warn);margin-top:8px"></div>
+    <div class="actions"><button type="button" id="unlockCancel">Plus tard</button><button class="primary" type="submit">Ouvrir</button></div>
+  </form>
+</dialog>
 
 <dialog id="dlg">
   <form method="dialog" id="form">
@@ -689,7 +702,64 @@ document.getElementById('rSearch').oninput=ev=>{rState.q=ev.target.value;rState.
 document.getElementById('rClear').onclick=()=>{rState.rub=null;renderReel()};
 
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',render);
+// ===== Données chiffrées hébergées sur GitHub (data.enc.json) =====
+const PW_KEY='budget-foyer-pw';
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function decryptOnline(enc,pw){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(enc.salt),iterations:enc.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},key,b64(enc.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+let onlineEnc=null;
+async function fetchOnline(){
+  try{const r=await fetch('data.enc.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return null;return await r.json()}catch(e){return null}
+}
+function applyOnline(d){
+  const keepTab=state.tab;
+  state=Object.assign(blank(),d);state.tx=state.tx||[];state.syncedAt=onlineEnc.updated;if(keepTab)state.tab=keepTab;
+  save();render();
+}
+async function tryUnlock(pw,remember){
+  const d=await decryptOnline(onlineEnc,pw);
+  try{remember?localStorage.setItem(PW_KEY,pw):localStorage.removeItem(PW_KEY)}catch(e){}
+  applyOnline(d);
+}
+function showUnlock(msg){
+  const dl=document.getElementById('unlockDlg');
+  document.getElementById('unlockMsg').textContent=msg||'';
+  if(!dl.open)dl.showModal();
+  document.getElementById('unlockPw').focus();
+}
+document.getElementById('unlockForm').onsubmit=async ev=>{
+  ev.preventDefault();
+  const pw=document.getElementById('unlockPw').value, rem=document.getElementById('unlockRem').checked;
+  try{await tryUnlock(pw,rem);document.getElementById('unlockDlg').close();document.getElementById('unlockPw').value=''}
+  catch(e){showUnlock('Mot de passe incorrect.')}
+};
+document.getElementById('unlockCancel').onclick=()=>document.getElementById('unlockDlg').close();
+document.getElementById('syncBtn').onclick=async()=>{
+  onlineEnc=await fetchOnline();
+  if(!onlineEnc){alert('Aucune donnée en ligne trouvée.');return}
+  let pw=null;try{pw=localStorage.getItem(PW_KEY)}catch(e){}
+  if(pw){try{await tryUnlock(pw,true);return}catch(e){}}
+  showUnlock();
+};
+async function initOnline(){
+  onlineEnc=await fetchOnline();
+  const btn=document.getElementById('syncBtn');
+  if(!onlineEnc){btn.hidden=true;return}
+  btn.hidden=false;
+  const empty=!state.expenses.length&&!(state.tx||[]).length;
+  const newer=!state.syncedAt||onlineEnc.updated>state.syncedAt;
+  if(!empty&&!newer)return;
+  let pw=null;try{pw=localStorage.getItem(PW_KEY)}catch(e){}
+  if(pw){try{await tryUnlock(pw,true);return}catch(e){}}
+  showUnlock(empty?'':'Une version plus récente de vos données est disponible en ligne.');
+}
+
 render();
+initOnline();
 </script>
 </body>
 </html>
