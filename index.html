@@ -155,6 +155,16 @@ td.pos{color:var(--accent)}
       <div class="card kpi"><div class="label">Opérations</div><div class="val" id="rCount">–</div><div class="hint">hors virements internes</div></div>
       <div class="card kpi"><div class="label">1ʳᵉ rubrique</div><div class="val" id="rTop" style="font-size:1.25rem">–</div><div class="hint" id="rTopHint">–</div></div>
     </div>
+    <div class="card section" id="revCard">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+        <h2 style="margin:0">Revenus</h2><span class="tag" id="revHint"></span>
+      </div>
+      <div class="ap-grid" id="revKpis"></div>
+      <div class="grid2r" style="margin:0">
+        <div id="revSrc"></div>
+        <div class="chartbox" style="height:260px"><canvas id="revChart"></canvas></div>
+      </div>
+    </div>
     <div class="grid2r">
       <div class="card"><h2>Par rubrique</h2><p class="tag" style="margin:-8px 0 10px">Cliquez une rubrique pour voir le détail.</p><div id="rRub"></div></div>
       <div class="card"><h2>Mois par mois</h2><div class="chartbox" style="height:340px"><canvas id="rBars"></canvas></div></div>
@@ -623,6 +633,49 @@ function renderApports(show){
   const diff=A-B;
   document.getElementById('apDiff').textContent=Math.abs(diff)<1?'Apports à égalité.':`${diff>0?nA:nB} a versé ${eur0(Math.abs(diff))} de plus que ${diff>0?nB:nA}.`;
 }
+const REV_COLORS={'Salaires':'#2F6B5E','Allocations chômage':'#5B7DB1','CAF':'#D08C3A','Autres virements reçus':'#8A6BAE'};
+function whoOf(t){const x=(t.s+' '+t.lib).toLowerCase();
+  if(/steph|fortems stephane|stephane fortems/.test(x))return 'A'; if(/cass/.test(x))return 'B';
+  if(/depuis compte perso/.test(x))return 'A'; if(/depuis (boursobank|livret)/.test(x))return 'B'; return null}
+function revOf(t,acct){
+  if(t.m<=0)return null;
+  const x=(t.lib+' '+t.s).toLowerCase();
+  if(/depuis compte commun/.test(x))return null;
+  const w=whoOf(t), nA=state.contrib.nameA||'Stéphane', nB=state.contrib.nameB||'Cassandre';
+  if(w){ if(t.a!=='joint')return null; // virements entre ses propres comptes
+    if(acct==='joint')return 'Apports de '+(w==='A'?nA:nB);
+    return w==='B'?'Apports de '+nB:null; }
+  if(t.c==='Salaire fixe'||/revenus du travail/i.test(t.p)||/randstad|salaire|paie/.test(x))return 'Salaires';
+  if(/france travail|pole emploi|p[oô]le emploi/.test(x))return 'Allocations chômage';
+  if(t.c==='Allocations familiales'||/\bcaf\b/.test(x))return 'CAF';
+  if(/dentiste|mutuelle|\bmnt\b|cpam|ameli|avoir|rembours|amazon|vinted|booking|airbnb/.test(x))return null;
+  if(t.c==='Virements reçus'||/^vir/i.test(t.lib))return 'Autres virements reçus';
+  return null;
+}
+const revColor=k=>REV_COLORS[k]||(/Apports/.test(k)?(k.includes(state.contrib.nameA||'Stéphane')?'#6DB3A0':'#C9A227'):'#999');
+let revChartObj;
+function renderRevenus(all,acct,from,to,nMonths,mlist,txs){
+  const inc=all.filter(t=>(acct==='all'||t.a===acct)&&ym(t.d)>=from&&ym(t.d)<=to).map(t=>({...t,src:revOf(t,acct)})).filter(t=>t.src);
+  const card=document.getElementById('revCard');
+  if(!inc.length){card.hidden=true;return}
+  card.hidden=false;
+  const tot=inc.reduce((s,t)=>s+t.m,0), dep=txs.reduce((s,t)=>s-t.m,0), bal=tot-dep;
+  document.getElementById('revHint').textContent=(acct==='perso'?'compte perso':acct==='joint'?'compte joint : apports et CAF':'vos revenus + CAF + apports de '+(state.contrib.nameB||'Cassandre')+' au compte joint')+' · '+ymLabel(from)+' → '+ymLabel(to);
+  document.getElementById('revKpis').innerHTML=`<div><div class="label">${acct==='joint'?'Entrées sur le compte':'Total des revenus'}</div><div class="val">${eur0(tot)}</div><div class="hint">≈ ${eur0(tot/nMonths)} / mois</div></div>
+    <div><div class="label">Dépenses sur la période</div><div class="val">${eur0(dep)}</div><div class="hint">≈ ${eur0(dep/nMonths)} / mois</div></div>
+    <div><div class="label">Revenus − dépenses</div><div class="val ${bal>=0?'pos':'neg'}">${bal>=0?'+':''}${eur0(bal)}</div><div class="hint">≈ ${bal>=0?'+':''}${eur0(bal/nMonths)} / mois</div></div>`;
+  const bySrc={};inc.forEach(t=>bySrc[t.src]=(bySrc[t.src]||0)+t.m);
+  const srcs=Object.entries(bySrc).sort((a,b)=>b[1]-a[1]), mx=srcs[0][1];
+  document.getElementById('revSrc').innerHTML=srcs.map(([k,v])=>{const who=[...new Set(inc.filter(t=>t.src===k).map(t=>merchant(t)))].slice(0,3).join(', ');
+    return `<div class="rub" style="cursor:default"><div><span class="dot" style="background:${revColor(k)}"></span>${esc(k)}<div class="tag">${esc(who)}</div></div><div class="amt">${eur0(v)}<small>${eur0(v/nMonths)}/mois</small></div><div class="bar"><i style="width:${v/mx*100}%;background:${revColor(k)}"></i></div></div>`}).join('');
+  const ds=Object.keys(bySrc).map(k=>({label:k,data:mlist.map(m=>inc.filter(t=>t.src===k&&ym(t.d)===m).reduce((s,t)=>s+t.m,0)),backgroundColor:revColor(k),stack:'r',borderRadius:2,maxBarThickness:30}));
+  ds.push({type:'line',label:'Dépenses',data:mlist.map(m=>-txs.filter(t=>ym(t.d)===m).reduce((s,t)=>s+t.m,0)),borderColor:css('--warn'),backgroundColor:css('--warn'),borderWidth:2,pointRadius:3,tension:.25,order:-1});
+  if(revChartObj)revChartObj.destroy();
+  revChartObj=new Chart(document.getElementById('revChart'),{type:'bar',data:{labels:mlist.map(ymLabel),datasets:ds},options:{maintainAspectRatio:false,
+    scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,grid:{color:css('--line')},ticks:{callback:v=>eur0(v)}}},
+    plugins:{legend:{position:'bottom',labels:{boxWidth:10,boxHeight:10,usePointStyle:true,color:css('--ink')}},
+      tooltip:{mode:'index',filter:i=>Math.abs(i.raw)>0.5,callbacks:{label:c=>` ${c.dataset.label} : ${eur0(c.raw)}`}}}}});
+}
 function renderReel(){
   document.getElementById('subTxt').textContent='Dépenses réelles d\'après vos relevés';
   const all=(state.tx||[]);
@@ -670,6 +723,7 @@ function renderReel(){
     scales:{x:{stacked:!focus,grid:{display:false}},y:{stacked:!focus,grid:{color:css('--line')},ticks:{callback:v=>eur0(v)}}},
     plugins:{legend:{display:!focus,position:'bottom',labels:{boxWidth:10,boxHeight:10,usePointStyle:true,color:css('--ink')}},
       tooltip:{mode:'index',filter:i=>Math.abs(i.raw)>0.5,callbacks:{label:c=>` ${c.dataset.label} : ${eur0(c.raw)}`,footer:it=>focus?'':'Total : '+eur0(it.reduce((a,i)=>a+i.raw,0))}}}}});
+  renderRevenus(all,acct,from,to,nMonths,mlist,txs);
   // détail
   const q=rState.q.toLowerCase();
   let det=txs.filter(t=>(!focus||t.rub===focus)&&(!q||(t.lib+' '+t.s).toLowerCase().includes(q)));
